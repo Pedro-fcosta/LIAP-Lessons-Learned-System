@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import unicodedata
 from datetime import datetime
 
 import customtkinter as ctk
@@ -53,6 +54,9 @@ preview_pdf = os.path.join(tempfile.gettempdir(), f"liap_preview_{os.getpid()}.p
 preview_page = 0
 preview_page_count = 0
 preview_image_ref = None
+preview_visivel = True
+layout_compacto = None
+label_logo_top = None
 
 
 def aplicar_icone_janela(win):
@@ -423,22 +427,181 @@ def nova_licao():
     agendar_preview()
 
 
+def normalizar_busca(valor):
+    texto = unicodedata.normalize("NFD", str(valor or "").casefold())
+    return "".join(caractere for caractere in texto if not unicodedata.combining(caractere))
+
+
+def ano_do_relatorio(item):
+    data = str(item.get("data", "")).strip()
+    if len(data) >= 4 and data[-4:].isdigit():
+        return data[-4:]
+
+    numero = str(item.get("numero_relatorio", "")).strip()
+    if "/" in numero:
+        ano_curto = numero.rsplit("/", 1)[-1]
+        if len(ano_curto) == 2 and ano_curto.isdigit():
+            return f"20{ano_curto}"
+
+    emitido_em = str(item.get("emitido_em", "")).strip()
+    if len(emitido_em) >= 4 and emitido_em[:4].isdigit():
+        return emitido_em[:4]
+    return ""
+
+
+CAMPOS_PESQUISA_RELATORIO = (
+    "numero_relatorio", "titulo", "setor", "frente_area", "responsavel",
+    "periodo", "data", "contexto", "situacao", "impacto", "aprendizado",
+    "acao", "responsavel_acao", "observacoes",
+)
+
+
+def filtrar_relatorios(itens, consulta="", setor="", area="", ano=""):
+    termos_busca = normalizar_busca(consulta).split()
+    filtrados = []
+    for item in itens:
+        conteudo_busca = normalizar_busca(
+            " ".join(str(item.get(campo, "")) for campo in CAMPOS_PESQUISA_RELATORIO)
+        )
+        if termos_busca and not all(termo in conteudo_busca for termo in termos_busca):
+            continue
+        if setor and item.get("setor") != setor:
+            continue
+        if area and item.get("frente_area") != area:
+            continue
+        if ano and ano_do_relatorio(item) != ano:
+            continue
+        filtrados.append(item)
+    return filtrados
+
+
 def abrir_modulo_edicao():
-    itens = listar_relatorios_editaveis(BASE_DIR)
+    itens_resumidos = listar_relatorios_editaveis(BASE_DIR)
     popup = ctk.CTkToplevel(janela)
     popup.title("Editar Lições Aprendidas anteriores")
-    popup.geometry("850x600")
+    largura_popup = min(1040, max(720, popup.winfo_screenwidth() - 100))
+    altura_popup = min(720, max(520, popup.winfo_screenheight() - 140))
+    pos_x = max(0, (popup.winfo_screenwidth() - largura_popup) // 2)
+    pos_y = max(0, (popup.winfo_screenheight() - altura_popup) // 2)
+    popup.geometry(f"{largura_popup}x{altura_popup}+{pos_x}+{pos_y}")
+    popup.minsize(min(720, largura_popup), min(520, altura_popup))
     popup.transient(janela)
     popup.grab_set()
     aplicar_icone_janela(popup)
 
-    ctk.CTkLabel(popup, text="Relatórios editáveis", font=("Segoe UI", 23, "bold"), text_color="#1F4E79").pack(anchor="w", padx=20, pady=(18, 2))
-    ctk.CTkLabel(popup, text="A edição sempre cria uma nova revisão e preserva o PDF anterior.", text_color="#6b7280").pack(anchor="w", padx=20, pady=(0, 12))
+    ctk.CTkLabel(
+        popup,
+        text="Relatórios editáveis",
+        font=("Segoe UI", 23, "bold"),
+        text_color="#1F4E79",
+    ).pack(anchor="w", padx=20, pady=(18, 2))
+    ctk.CTkLabel(
+        popup,
+        text="Pesquise uma lição e selecione o relatório. A edição cria uma nova revisão e preserva o PDF anterior.",
+        text_color="#6b7280",
+    ).pack(anchor="w", padx=20, pady=(0, 12))
+
+    painel_busca = ctk.CTkFrame(
+        popup,
+        fg_color="white",
+        corner_radius=12,
+        border_width=1,
+        border_color="#DCE4EC",
+    )
+    painel_busca.pack(fill="x", padx=18, pady=(0, 10))
+
+    entrada_busca = ctk.CTkEntry(
+        painel_busca,
+        height=42,
+        placeholder_text="Pesquisar por número, título, setor, lição aprendida ou ação...",
+        border_color="#C9D4DE",
+        fg_color="#F8FAFC",
+        font=("Segoe UI", 13),
+    )
+    entrada_busca.pack(fill="x", padx=12, pady=(12, 8))
+
+    linha_filtros = ctk.CTkFrame(painel_busca, fg_color="transparent")
+    linha_filtros.pack(fill="x", padx=12, pady=(0, 12))
+    for coluna in range(3):
+        linha_filtros.grid_columnconfigure(coluna, weight=1)
+
+    itens = []
+    for item in itens_resumidos:
+        completo = dict(item)
+        dados = carregar_revisao_atual(BASE_DIR, item.get("numero_relatorio"))
+        if dados:
+            completo.update(dados)
+        itens.append(completo)
+
+    todos_setores = "Todos os setores"
+    todas_areas = "Todas as áreas"
+    todos_anos = "Todos os anos"
+    setores = [todos_setores] + sorted(
+        {str(item.get("setor", "")).strip() for item in itens if str(item.get("setor", "")).strip()},
+        key=normalizar_busca,
+    )
+    areas = [todas_areas] + sorted(
+        {str(item.get("frente_area", "")).strip() for item in itens if str(item.get("frente_area", "")).strip()},
+        key=normalizar_busca,
+    )
+    anos = [todos_anos] + sorted(
+        {ano_do_relatorio(item) for item in itens if ano_do_relatorio(item)},
+        reverse=True,
+    )
+
+    combo_setor = ctk.CTkComboBox(
+        linha_filtros,
+        values=setores,
+        state="readonly",
+        height=38,
+        font=("Segoe UI", 12),
+        dropdown_font=("Segoe UI", 12),
+    )
+    combo_setor.grid(row=0, column=0, sticky="ew", padx=(0, 6))
+    combo_setor.set(todos_setores)
+
+    combo_area = ctk.CTkComboBox(
+        linha_filtros,
+        values=areas,
+        state="readonly",
+        height=38,
+        font=("Segoe UI", 12),
+        dropdown_font=("Segoe UI", 12),
+    )
+    combo_area.grid(row=0, column=1, sticky="ew", padx=6)
+    combo_area.set(todas_areas)
+
+    combo_ano = ctk.CTkComboBox(
+        linha_filtros,
+        values=anos,
+        state="readonly",
+        height=38,
+        font=("Segoe UI", 12),
+        dropdown_font=("Segoe UI", 12),
+    )
+    combo_ano.grid(row=0, column=2, sticky="ew", padx=6)
+    combo_ano.set(todos_anos)
+
+    rodape_filtros = ctk.CTkFrame(popup, fg_color="transparent")
+    rodape_filtros.pack(fill="x", padx=20, pady=(0, 5))
+    label_resultados = ctk.CTkLabel(
+        rodape_filtros,
+        text="",
+        text_color="#667482",
+        font=("Segoe UI", 12, "bold"),
+    )
+    label_resultados.pack(side="left")
+
     area = ctk.CTkScrollableFrame(popup, fg_color="#eef2f5")
     area.pack(fill="both", expand=True, padx=18, pady=(0, 18))
 
     if not itens:
-        ctk.CTkLabel(area, text="Ainda não há relatórios emitidos pela versão com controle de revisão.\nOs DOCX antigos permanecem como legado e não possuem fonte editável.", justify="center").pack(pady=80)
+        label_resultados.configure(text="Nenhuma lição disponível")
+        ctk.CTkLabel(
+            area,
+            text="Ainda não há relatórios emitidos pela versão com controle de revisão.\nOs DOCX antigos permanecem como legado e não possuem fonte editável.",
+            justify="center",
+        ).pack(pady=80)
         return
 
     def carregar(numero):
@@ -454,12 +617,121 @@ def abrir_modulo_edicao():
         atualizar_modo_interface()
         popup.destroy()
 
-    for item in itens:
-        card = ctk.CTkFrame(area, fg_color="white", corner_radius=10)
-        card.pack(fill="x", pady=6)
-        texto = f"{item.get('numero_relatorio')}  |  REV {item.get('revisao_atual')}\n{item.get('titulo', '')}"
-        ctk.CTkLabel(card, text=texto, justify="left", anchor="w", font=("Segoe UI", 14, "bold")).pack(side="left", fill="x", expand=True, padx=14, pady=12)
-        ctk.CTkButton(card, text="Editar", width=90, command=lambda n=item.get('numero_relatorio'): carregar(n), fg_color="#1F4E79", hover_color="#163A5A").pack(side="right", padx=12)
+    def atualizar_resultados(*_):
+        setor_escolhido = combo_setor.get()
+        area_escolhida = combo_area.get()
+        ano_escolhido = combo_ano.get()
+        filtrados = filtrar_relatorios(
+            itens,
+            consulta=entrada_busca.get().strip(),
+            setor="" if setor_escolhido == todos_setores else setor_escolhido,
+            area="" if area_escolhida == todas_areas else area_escolhida,
+            ano="" if ano_escolhido == todos_anos else ano_escolhido,
+        )
+
+        for widget in area.winfo_children():
+            widget.destroy()
+
+        quantidade = len(filtrados)
+        label_resultados.configure(
+            text=f"{quantidade} lição encontrada" if quantidade == 1 else f"{quantidade} lições encontradas"
+        )
+
+        if not filtrados:
+            ctk.CTkLabel(
+                area,
+                text="Nenhuma lição corresponde à pesquisa e aos filtros selecionados.",
+                text_color="#667482",
+                font=("Segoe UI", 13),
+            ).pack(pady=70)
+            return
+
+        largura_texto = max(360, largura_popup - 300)
+        for item in filtrados:
+            card = ctk.CTkFrame(
+                area,
+                fg_color="white",
+                corner_radius=10,
+                border_width=1,
+                border_color="#DCE4EC",
+            )
+            card.pack(fill="x", pady=6)
+
+            numero = item.get("numero_relatorio", "")
+            revisao = item.get("revisao_atual", item.get("revisao", 0))
+            botao = ctk.CTkButton(
+                card,
+                text="Editar",
+                width=90,
+                command=lambda n=numero: carregar(n),
+                fg_color="#1F4E79",
+                hover_color="#163A5A",
+            )
+            botao.pack(side="right", padx=12, pady=14)
+
+            informacoes = ctk.CTkFrame(card, fg_color="transparent")
+            informacoes.pack(side="left", fill="x", expand=True, padx=(14, 8), pady=11)
+            ctk.CTkLabel(
+                informacoes,
+                text=f"{numero}  |  REV {revisao}  —  {item.get('titulo', '')}",
+                justify="left",
+                anchor="w",
+                wraplength=largura_texto,
+                text_color="#17212B",
+                font=("Segoe UI", 14, "bold"),
+            ).pack(fill="x", anchor="w")
+
+            metadados = [
+                str(item.get("setor", "")).strip(),
+                str(item.get("frente_area", "")).strip(),
+                ano_do_relatorio(item),
+            ]
+            ctk.CTkLabel(
+                informacoes,
+                text="  •  ".join(valor for valor in metadados if valor),
+                justify="left",
+                anchor="w",
+                text_color="#667482",
+                font=("Segoe UI", 11),
+            ).pack(fill="x", anchor="w", pady=(3, 0))
+
+            resumo = " ".join(str(item.get("aprendizado", "")).split())
+            if resumo:
+                if len(resumo) > 220:
+                    resumo = resumo[:217].rstrip() + "..."
+                ctk.CTkLabel(
+                    informacoes,
+                    text=resumo,
+                    justify="left",
+                    anchor="w",
+                    wraplength=largura_texto,
+                    text_color="#52606D",
+                    font=("Segoe UI", 11),
+                ).pack(fill="x", anchor="w", pady=(5, 0))
+
+    def limpar_filtros():
+        entrada_busca.delete(0, "end")
+        combo_setor.set(todos_setores)
+        combo_area.set(todas_areas)
+        combo_ano.set(todos_anos)
+        atualizar_resultados()
+
+    ctk.CTkButton(
+        rodape_filtros,
+        text="Limpar pesquisa",
+        width=120,
+        height=30,
+        fg_color="transparent",
+        hover_color="#E4E9EE",
+        text_color="#1F4E79",
+        command=limpar_filtros,
+    ).pack(side="right")
+
+    entrada_busca.bind("<KeyRelease>", atualizar_resultados)
+    combo_setor.configure(command=atualizar_resultados)
+    combo_area.configure(command=atualizar_resultados)
+    combo_ano.configure(command=atualizar_resultados)
+    atualizar_resultados()
 
 
 # ============================================================
@@ -513,6 +785,45 @@ def atualizar_preview_agora():
             pass
         preview_job = None
     gerar_preview()
+
+
+def definir_preview_visivel(visivel):
+    global preview_visivel
+    preview_visivel = visivel
+    if visivel:
+        if not preview_col.winfo_manager():
+            preview_col.pack(side="right", fill="y", padx=(4, 10), pady=8)
+        botao_preview.configure(text="▣   Ocultar prévia")
+    else:
+        if preview_col.winfo_manager():
+            preview_col.pack_forget()
+        botao_preview.configure(text="▣   Mostrar prévia")
+
+
+def alternar_preview():
+    definir_preview_visivel(not preview_visivel)
+
+
+def ajustar_layout_responsivo(event=None):
+    global layout_compacto
+    if event is not None and event.widget is not janela:
+        return
+
+    largura = janela.winfo_width()
+    compacto = largura < 1180
+    if layout_compacto is None or compacto != layout_compacto:
+        layout_compacto = compacto
+        definir_preview_visivel(not compacto)
+        if label_logo_top is not None:
+            if compacto and label_logo_top.winfo_manager():
+                label_logo_top.pack_forget()
+            elif not compacto and not label_logo_top.winfo_manager():
+                label_logo_top.pack(side="right", padx=(16, 0), pady=28)
+
+    if preview_visivel:
+        largura_corpo = max(body.winfo_width(), 1)
+        largura_preview = max(340, min(505, int(largura_corpo * 0.43)))
+        preview_col.configure(width=largura_preview)
 
 
 def criar_campo_grid(pai, rotulo, linha, coluna=0, colspan=1, placeholder=""):
@@ -611,15 +922,27 @@ def criar_topico_card(pai, numero, titulo, topico, dica, altura=118):
         text_color=COR_TEXTO,
         font=(FONTE, 15, "bold"),
     ).pack(anchor="w")
-    ctk.CTkLabel(
+    label_dica = ctk.CTkLabel(
         textos,
         text=dica,
         text_color=COR_TEXTO_2,
         font=(FONTE, 12),
-    ).pack(anchor="w", pady=(2, 0))
+        justify="left",
+        anchor="w",
+        wraplength=520,
+    )
+    label_dica.pack(fill="x", anchor="w", pady=(2, 0))
+
+    def ajustar_quebra_dica(event):
+        label_dica.configure(wraplength=max(180, event.width - 4))
+
+    textos.bind("<Configure>", ajustar_quebra_dica)
+
+    acoes = ctk.CTkFrame(card, fg_color="transparent")
+    acoes.pack(fill="x", padx=18, pady=(0, 9))
 
     status = ctk.CTkLabel(
-        topo,
+        acoes,
         text="Nenhuma figura",
         height=32,
         corner_radius=8,
@@ -628,11 +951,11 @@ def criar_topico_card(pai, numero, titulo, topico, dica, altura=118):
         font=(FONTE, 12, "bold"),
         padx=10,
     )
-    status.pack(side="right", padx=(8, 0))
+    status.pack(side="left")
     status_labels[topico] = status
 
     ctk.CTkButton(
-        topo,
+        acoes,
         text="Gerenciar",
         width=88,
         height=34,
@@ -645,7 +968,7 @@ def criar_topico_card(pai, numero, titulo, topico, dica, altura=118):
     ).pack(side="right", padx=(8, 0))
 
     ctk.CTkButton(
-        topo,
+        acoes,
         text="＋ Evidência",
         width=102,
         height=34,
@@ -729,8 +1052,14 @@ def criar_texto_vertical(pai, rotulo, altura=88):
 # ------------------------------------------------------------
 janela = ctk.CTk()
 janela.title("LIAP | Sistema de Lições Aprendidas")
-janela.geometry("1520x900")
-janela.minsize(1240, 740)
+tela_largura = janela.winfo_screenwidth()
+tela_altura = janela.winfo_screenheight()
+largura_inicial = min(1520, max(720, tela_largura - 80))
+altura_inicial = min(900, max(560, tela_altura - 100))
+posicao_x = max(0, (tela_largura - largura_inicial) // 2)
+posicao_y = max(0, (tela_altura - altura_inicial) // 2)
+janela.geometry(f"{largura_inicial}x{altura_inicial}+{posicao_x}+{posicao_y}")
+janela.minsize(min(960, largura_inicial), min(650, altura_inicial))
 janela.configure(fg_color=COR_FUNDO)
 aplicar_icone_janela(janela)
 
@@ -799,8 +1128,20 @@ botao_editar = ctk.CTkButton(
 )
 botao_editar.pack(fill="x", padx=14, pady=4)
 
+botao_preview = ctk.CTkButton(
+    sidebar,
+    text="▣   Ocultar prévia",
+    anchor="w",
+    height=46,
+    corner_radius=9,
+    font=(FONTE, 14, "bold"),
+    command=alternar_preview,
+)
+botao_preview.pack(fill="x", padx=14, pady=4)
+
 configurar_botao_sidebar(botao_nova, ativo=True)
 configurar_botao_sidebar(botao_editar, ativo=False)
+configurar_botao_sidebar(botao_preview, ativo=False)
 
 sidebar_rodape = ctk.CTkFrame(sidebar, fg_color="transparent")
 sidebar_rodape.pack(side="bottom", fill="x", padx=18, pady=18)
@@ -854,7 +1195,8 @@ if os.path.exists(logo_top_path):
     logo_h = 36
     logo_w = min(135, int(logo_h * ratio))
     logo_top = ctk.CTkImage(light_image=img_top, dark_image=img_top, size=(logo_w, logo_h))
-    ctk.CTkLabel(acoes_topo, image=logo_top, text="").pack(side="right", padx=(16, 0), pady=28)
+    label_logo_top = ctk.CTkLabel(acoes_topo, image=logo_top, text="")
+    label_logo_top.pack(side="right", padx=(16, 0), pady=28)
 
 label_status_topo = ctk.CTkLabel(
     acoes_topo,
@@ -1019,7 +1361,7 @@ preview_header = ctk.CTkFrame(preview, fg_color="transparent")
 preview_header.pack(fill="x", padx=18, pady=(16, 8))
 
 preview_title_box = ctk.CTkFrame(preview_header, fg_color="transparent")
-preview_title_box.pack(side="left", fill="x", expand=True)
+preview_title_box.pack(fill="x")
 ctk.CTkLabel(
     preview_title_box,
     text="Prévia do documento",
@@ -1043,7 +1385,7 @@ label_preview_status = ctk.CTkLabel(
     font=(FONTE, 11, "bold"),
     padx=10,
 )
-label_preview_status.pack(side="right")
+label_preview_status.pack(anchor="w", pady=(8, 0))
 
 nav = ctk.CTkFrame(preview, fg_color="#F8FAFC", corner_radius=9)
 nav.pack(fill="x", padx=16, pady=(4, 10))
@@ -1096,5 +1438,7 @@ label_preview = ctk.CTkLabel(
 label_preview.pack(fill="both", expand=True, padx=10, pady=10)
 
 atualizar_modo_interface()
+janela.bind("<Configure>", ajustar_layout_responsivo, add="+")
+janela.after(100, ajustar_layout_responsivo)
 janela.after(500, agendar_preview)
 janela.mainloop()
