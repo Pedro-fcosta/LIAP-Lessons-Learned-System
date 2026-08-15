@@ -1,6 +1,6 @@
 # LIAP — Sistema de Lições Aprendidas
 
-Aplicação desktop para criação, revisão e emissão de relatórios de lições aprendidas. A interface permite preencher os dados da lição, anexar figuras, visualizar a prévia do documento e gerar o PDF final com controle de numeração e revisões.
+Aplicação desktop em Python para criação, revisão e emissão de relatórios de lições aprendidas. A interface permite preencher os dados da lição, anexar figuras, visualizar a prévia do documento e gerar o PDF final com controle de numeração e revisões.
 
 ## Funcionalidades
 
@@ -11,6 +11,15 @@ Aplicação desktop para criação, revisão e emissão de relatórios de liçõ
 - histórico de revisões editáveis;
 - registro dos relatórios em planilha Excel;
 - empacotamento para Windows com PyInstaller.
+
+## Tecnologias
+
+- Python;
+- CustomTkinter;
+- ReportLab e PyMuPDF;
+- Pillow;
+- OpenPyXL;
+- FileLock.
 
 ## Requisitos
 
@@ -23,11 +32,20 @@ Aplicação desktop para criação, revisão e emissão de relatórios de liçõ
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 python app.py
 ```
 
-Os relatórios, anexos, controles de numeração e planilhas são criados localmente durante o uso e não são versionados.
+## Dados locais
+
+Durante o uso, a aplicação mantém localmente:
+
+- os PDFs emitidos em `relatorios/`;
+- os dados e anexos das revisões em `dados_relatorios/`;
+- a planilha `controle_relatorios.xlsx`;
+- o controle sequencial em `controle_numeracao.json`.
+
+Esses conteúdos não são enviados ao GitHub, pois podem conter informações operacionais. As pastas de compilação, o executável e os caches do Python também ficam fora do versionamento.
 
 ## Gerar o executável
 
@@ -45,3 +63,6 @@ O resultado será criado na pasta `dist/LIAP`.
 - `assets/`: logotipos e ícone usados pela interface e pelos relatórios;
 - `LIAP.spec`: configuração de empacotamento do PyInstaller.
 
+## Conteúdo do repositório
+
+O repositório mantém somente o código-fonte, os arquivos necessários para executar a aplicação, os assets visuais e esta documentação. Relatórios e planilhas gerados permanecem apenas no computador em que o sistema é executado.
