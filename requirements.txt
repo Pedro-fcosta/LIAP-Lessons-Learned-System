@@ -1,0 +1,7 @@
+customtkinter
+Pillow
+reportlab
+PyMuPDF
+openpyxl
+filelock
+pyinstaller

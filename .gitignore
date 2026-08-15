@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# Configuracoes locais e segredos
+.env
+.env.*
+!.env.example
+
+# PyInstaller
+build/
+dist/
+
+# Dados e documentos gerados pela aplicacao
+controle_numeracao.json
+controle_numeracao.json.lock
+controle_relatorios.xlsx
+dados_relatorios/
+relatorios/
+
+# Materiais locais de referencia e copias de trabalho
+Exemplos/
+app backup.py
+app_nova_interface.py
+
+# Arquivos do sistema e editores
+Thumbs.db
+.DS_Store
+*.lnk
+.idea/
+.vscode/
+
