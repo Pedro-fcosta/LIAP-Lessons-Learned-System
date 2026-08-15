@@ -6,7 +6,7 @@ Aplicação desktop em Python para criação, revisão e emissão de relatórios
 
 - cadastro de lições aprendidas;
 - anexação e organização de imagens por tópico;
-- interface responsiva para monitores com menor resolução;
+- interface corporativa, moderna e responsiva para diferentes resoluções;
 - prévia paginada do relatório em tempo real;
 - geração do relatório final em PDF;
 - histórico de revisões editáveis;
