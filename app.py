@@ -7,7 +7,7 @@ import unicodedata
 from datetime import datetime
 
 import customtkinter as ctk
-import fitz
+import pymupdf as fitz
 from PIL import Image
 from tkinter import filedialog, messagebox
 
