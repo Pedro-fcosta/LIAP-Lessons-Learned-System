@@ -2,6 +2,10 @@
 
 Aplicação desktop em Python para criação, revisão e emissão de relatórios de lições aprendidas. A interface permite preencher os dados da lição, anexar figuras, visualizar a prévia do documento e gerar o PDF final com controle de numeração e revisões.
 
+## Contexto de engenharia
+
+O projeto demonstra a padronização de documentação técnica, o controle de revisões e a recuperação de conhecimento operacional. Trata-se de uma aplicação de portfólio; a publicação de relatórios, planilhas e anexos reais exige autorização e tratamento adequado dos dados.
+
 ## Funcionalidades
 
 - cadastro de lições aprendidas;
@@ -52,10 +56,15 @@ Esses conteúdos não são enviados ao GitHub, pois podem conter informações o
 ## Gerar o executável
 
 ```powershell
-pyinstaller LIAP.spec
+python -m pip install pyinstaller
+python -m PyInstaller LIAP.spec
 ```
 
-O resultado será criado na pasta `dist/LIAP`.
+O resultado será criado na pasta `dist/LIAP`. O empacotamento deve ser realizado no Windows.
+
+## Verificação manual
+
+Use somente dados fictícios: crie um registro, anexe uma figura de teste, confira a prévia, gere um PDF e abra uma nova revisão. Confira a numeração e o registro na planilha de controle. Esses passos são um roteiro de verificação, não um relatório de testes executados.
 
 ## Estrutura principal
 
